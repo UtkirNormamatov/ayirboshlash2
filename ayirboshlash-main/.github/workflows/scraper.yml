@@ -1,0 +1,73 @@
+name: Exchange scraper
+
+on:
+  schedule:
+    # Har kuni 03:00 va 15:00 UTC (Toshkent vaqti bilan 08:00 va 20:00)
+    - cron: "0 3,15 * * *"
+  workflow_dispatch:   # Actions tabidan "Run workflow" tugmasi bilan qo'lda ishga tushirish
+
+# GitHub Pages ga deploy qilish uchun kerakli ruxsatlar
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+# Bir vaqtda faqat bitta deploy
+concurrency:
+  group: "pages"
+  cancel-in-progress: false
+
+jobs:
+  scrape-and-deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    env:
+      DB_HOST: ${{ secrets.DB_HOST }}
+      DB_PORT: ${{ secrets.DB_PORT }}
+      DB_NAME: ${{ secrets.DB_NAME }}
+      DB_USER: ${{ secrets.DB_USER }}
+      DB_PASS: ${{ secrets.DB_PASS }}
+      TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+      TELEGRAM_CHANNEL_ID: ${{ secrets.TELEGRAM_CHANNEL_ID }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install dependencies
+        run: |
+          pip install -r ayirboshlash/requirements.txt
+          playwright install --with-deps chromium
+
+      - name: Run scraper (bir martalik)
+        working-directory: ayirboshlash
+        run: |
+          mkdir -p logs
+          python main.py
+
+      - name: Build static site (rates.json + index.html)
+        working-directory: ayirboshlash
+        run: python build_site.py
+
+      - name: Post to Telegram (faqat token bo'lsa)
+        if: ${{ env.TELEGRAM_BOT_TOKEN != '' }}
+        working-directory: ayirboshlash
+        run: |
+          sudo apt-get update -q && sudo apt-get install -y fonts-dejavu-core
+          python telegram_bot.py USD || echo "Telegram yuborilmadi (xato), davom etamiz"
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: ayirboshlash/site
+
+      - name: Deploy to GitHub Pages
+        id: deploy
+        uses: actions/deploy-pages@v4

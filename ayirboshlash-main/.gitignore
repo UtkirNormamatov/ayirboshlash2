@@ -1,0 +1,17 @@
+# Secrets
+.env
+
+# Python
+__pycache__/
+*.pyc
+
+# Virtual environment (repoga qo'shilmasin!)
+venv/
+.venv/
+
+# Logs
+logs/
+*.log
+
+# Generated static site
+ayirboshlash/site/
